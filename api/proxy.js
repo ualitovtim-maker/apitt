@@ -1,37 +1,43 @@
 export default async function handler(req, res) {
-    // 1. Включаем CORS, чтобы наш мини-апп из Телеграма мог получить ответ
+    // Включаем разрешения, чтобы Телеграм не ругался
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
-    // Если это предварительный запрос от браузера (OPTIONS) - сразу отдаем ОК
-    if (req.method === 'OPTIONS') {
-        return res.status(200).end();
+    if (req.method === 'OPTIONS') return res.status(200).end();
+
+    const { username, image_url } = req.query;
+
+    // РЕЖИМ 1: VERCEL СКАЧИВАЕТ И ОТДАЕТ КАРТИНКУ (Обход блокировок)
+    if (image_url) {
+        try {
+            const imgRes = await fetch(image_url, {
+                headers: { 
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'Referer': 'https://www.tiktok.com/'
+                }
+            });
+            const arrayBuffer = await imgRes.arrayBuffer();
+            res.setHeader('Content-Type', imgRes.headers.get('content-type') || 'image/jpeg');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            return res.status(200).send(Buffer.from(arrayBuffer));
+        } catch (e) {
+            return res.status(500).send('Ошибка загрузки фото');
+        }
     }
 
-    // 2. Получаем никнейм из ссылки (например, ?username=qwerty)
-    const { username } = req.query;
-
-    if (!username) {
-        return res.status(400).json({ error: 'Username не передан' });
+    // РЕЖИМ 2: ПОИСК ПРОФИЛЯ
+    if (username) {
+        try {
+            const apiUrl = `https://www.tikwm.com/api/user/info?unique_id=${encodeURIComponent(username)}`;
+            const response = await fetch(apiUrl, {
+                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+            });
+            const data = await response.json();
+            return res.status(200).json(data);
+        } catch (error) {
+            return res.status(500).json({ error: 'API Error' });
+        }
     }
 
-    try {
-        // 3. Делаем серверный запрос к TikTok API
-        const apiUrl = `https://www.tikwm.com/api/user/info?unique_id=${encodeURIComponent(username)}`;
-        
-        const response = await fetch(apiUrl, {
-            headers: {
-                // Прикидываемся браузером, чтобы сервера не отбили запрос
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-            }
-        });
-        
-        const data = await response.json();
-        
-        // 4. Отдаем результат нашему мини-апу
-        return res.status(200).json(data);
-    } catch (error) {
-        return res.status(500).json({ error: 'Ошибка при запросе к API', details: error.message });
-    }
+    return res.status(400).json({ error: 'Нет параметров' });
 }
