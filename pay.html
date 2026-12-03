@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Таро Арканов — Пополнение раскладов</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap');
+
+        * { box-sizing: border-box; }
+
+        body {
+            background-color: #090204;
+            color: #f6e2c8;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .serif-title {
+            font-family: 'Cormorant Garamond', Georgia, serif;
+        }
+
+        .ambient-glow {
+            position: fixed;
+            top: 12%;
+            left: -18%;
+            width: 85vw;
+            height: 85vw;
+            background: radial-gradient(circle, rgba(168, 22, 48, 0.24) 0%, transparent 68%);
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .ambient-glow-bottom {
+            position: fixed;
+            bottom: -15%;
+            right: -15%;
+            width: 80vw;
+            height: 80vw;
+            background: radial-gradient(circle, rgba(212, 152, 88, 0.14) 0%, transparent 65%);
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .container-wrap {
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 20px 16px 36px 16px;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        .glass-box {
+            background: rgba(28, 6, 12, 0.85);
+            border: 1px solid rgba(218, 172, 122, 0.28);
+            border-radius: 16px;
+            padding: 14px 16px;
+        }
+
+        .id-input {
+            width: 100%;
+            background: rgba(12, 2, 5, 0.92);
+            border: 1px solid rgba(218, 172, 122, 0.45);
+            border-radius: 12px;
+            padding: 11px 14px;
+            color: #fff2e0;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .id-input:focus {
+            border-color: #e6b47e;
+            box-shadow: 0 0 0 3px rgba(212, 163, 114, 0.2);
+        }
+
+        .tariff-card {
+            background: rgba(26, 5, 11, 0.78);
+            border: 1px solid rgba(218, 172, 122, 0.22);
+            border-radius: 16px;
+            padding: 13px 16px;
+            position: relative;
+            transition: all 0.25s ease;
+            overflow: hidden;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        @keyframes borderGlow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        @keyframes pulseDots {
+            0% { opacity: 0.35; }
+            50% { opacity: 0.75; }
+            100% { opacity: 0.35; }
+        }
+
+        .card-selected {
+            background: rgba(38, 7, 16, 0.96);
+            border: 1px solid transparent;
+            transform: scale(1.01);
+            box-shadow: 0 8px 25px rgba(184, 29, 56, 0.28);
+        }
+
+        .card-selected::before {
+            content: '';
+            position: absolute;
+            inset: -2px;
+            background: linear-gradient(90deg, #b81d38, #e0ad74, #b81d38);
+            background-size: 200% 200%;
+            border-radius: 18px;
+            z-index: -2;
+            animation: borderGlow 3s linear infinite;
+        }
+
+        .card-selected::after {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            background: #1a040a;
+            border-radius: 15px;
+            z-index: -1;
+        }
+
+        .dots-overlay {
+            position: absolute;
+            inset: 0;
+            background-image: radial-gradient(rgba(224, 173, 116, 0.35) 1px, transparent 1px),
+                              radial-gradient(rgba(184, 29, 56, 0.28) 1px, transparent 1px);
+            background-size: 12px 12px;
+            background-position: 0 0, 6px 6px;
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+            mask-image: radial-gradient(circle at center, black 15%, transparent 90%);
+        }
+
+        .card-selected .dots-overlay {
+            opacity: 1;
+            animation: pulseDots 2.5s ease-in-out infinite;
+        }
+
+        .card-content {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        input[type="radio"] { display: none; }
+
+        .badge {
+            font-size: 0.65rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 6px;
+            text-transform: uppercase;
+            margin-left: 6px;
+        }
+        .badge-rec { background: #b81d38; color: #fff; }
+        .badge-eco { background: #8f162b; color: #fde6c4; }
+        .badge-pro { background: #c98f49; color: #160307; }
+        .badge-vip { background: #e0ad74; color: #160307; }
+
+        .pay-btn {
+            width: 100%;
+            font-size: 16px;
+            font-weight: 700;
+            border-radius: 16px;
+            padding: 16px;
+            text-align: center;
+            transition: 0.2s;
+            background: linear-gradient(135deg, #b81d38, #750e21);
+            border: 1px solid rgba(242, 198, 148, 0.45);
+            color: #fff4e6;
+            box-shadow: inset 0 2px 6px rgba(255, 224, 196, 0.16), 0 6px 22px rgba(184, 29, 56, 0.42);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .pay-btn:active {
+            transform: scale(0.98);
+        }
+
+        #payment-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(9, 2, 4, 0.96);
+            backdrop-filter: blur(15px);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            text-align: center;
+            padding: 20px;
+        }
+        #payment-overlay.active { opacity: 1; pointer-events: all; }
+
+        .loading-glow {
+            position: absolute;
+            bottom: -50px;
+            width: 100%;
+            height: 220px;
+            background: linear-gradient(90deg, #b81d38, #e0ad74, #750e21);
+            filter: blur(85px);
+            opacity: 0.42;
+            animation: pulseGlow 3s infinite alternate;
+        }
+        @keyframes pulseGlow {
+            0% { transform: scale(0.9); opacity: 0.35; }
+            100% { transform: scale(1.1); opacity: 0.65; }
+        }
+
+        .spinner {
+            width: 42px;
+            height: 42px;
+            border: 3px solid rgba(255, 255, 255, 0.12);
+            border-top-color: #e0ad74;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        .success-icon, .error-icon {
+            display: none;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 48px;
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 16px;
+        }
+        .success-icon { background: #b81d38; color: white; box-shadow: 0 0 20px rgba(184, 29, 56, 0.5); }
+        .error-icon { background: #ef4444; color: white; }
+
+        #offer-page {
+            display: none;
+            background-color: #ffffff;
+            color: #0f172a;
+            padding: 20px;
+            padding-bottom: 50px;
+            min-height: 100vh;
+            overflow-y: auto;
+        }
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            padding: 10px 16px;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ambient-glow"></div>
+    <div class="ambient-glow-bottom"></div>
+
+    <!-- ОВЕРЛЕЙ ОЖИДАНИЯ ОПЛАТЫ -->
+    <div id="payment-overlay">
+        <div class="loading-glow"></div>
+        <div class="z-10 flex flex-col items-center w-full">
+            <div class="spinner" id="loading-spinner"></div>
+            <div class="success-icon" id="success-icon">✓</div>
+            <div class="error-icon" id="error-icon">!</div>
+            <h2 id="status-message" class="text-lg font-semibold text-white mb-2">Ожидание оплаты</h2>
+            <p id="status-detail" class="text-sm text-amber-100/80 max-w-sm px-2"></p>
+            
+            <div id="redirect-btn-wrap" class="mt-4 w-full max-w-[280px]" style="display: none;">
+                <a id="manual-pay-link" href="#" target="_blank" class="block w-full bg-[#b81d38] text-white py-3 rounded-xl font-semibold text-sm shadow-lg">
+                    Открыть страницу оплаты ЮKassa
+                </a>
+            </div>
+
+            <div id="error-buttons" class="mt-6 flex flex-col gap-3 w-full max-w-[260px]" style="display: none;">
+                <a href="https://t.me/saxarAI_support" target="_blank" class="w-full bg-[#b81d38] text-white py-3 rounded-xl font-semibold text-sm">
+                    Обратиться в поддержку
+                </a>
+                <button onclick="closeOverlay()" class="w-full bg-white/10 border border-white/15 text-white py-3 rounded-xl font-semibold text-sm">
+                    Закрыть
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ГЛАВНАЯ СТРАНИЦА ПОПОЛНЕНИЯ РАСКЛАДОВ -->
+    <div id="main-page" class="container-wrap">
+        <!-- Шапка -->
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <div class="text-xs font-bold uppercase tracking-widest text-[#e0ad74] mb-0.5">✦ ТАРО АРКАНОВ</div>
+                <h1 class="serif-title text-[25px] font-bold tracking-wide leading-tight text-[#fff2e0]">Пополнение раскладов</h1>
+            </div>
+            <div class="glass-box py-2 px-3 text-right">
+                <div class="text-[10px] text-amber-200/70">Баланс</div>
+                <div class="text-sm font-bold text-white" id="site-balance-val">🃏 --</div>
+            </div>
+        </div>
+
+        <!-- Поле ввода / подтверждения Telegram ID -->
+        <div class="glass-box mb-4">
+            <div class="flex items-center justify-between mb-1.5">
+                <label for="user-id-input" class="text-xs font-semibold text-amber-100/90">Ваш Telegram ID</label>
+                <span id="id-status-badge" class="text-[10px] text-[#e0ad74] font-medium">Укажите ID из профиля</span>
+            </div>
+            <input type="text" id="user-id-input" inputmode="numeric" pattern="[0-9]*" class="id-input" placeholder="Например: 123456789" oninput="onUserIdInput()">
+            <p class="text-[11px] text-amber-100/60 mt-1.5 leading-snug">
+                ID подставляется автоматически при переходе из бота или мини-приложения. Если поле пустое — скопируйте ID в разделе «Профиль».
+            </p>
+        </div>
+
+        <!-- Список тарифов раскладов -->
+        <div class="space-y-2.5 mb-4">
+            <label class="block cursor-pointer">
+                <input type="radio" name="tariff" value="199" data-spreads="3" onchange="selectTariff(this)">
+                <div class="tariff-card">
+                    <div class="dots-overlay"></div>
+                    <div class="card-content">
+                        <div>
+                            <div class="text-[11px] text-amber-200/65 mb-0.5">Первое касание</div>
+                            <div class="text-base font-bold text-[#fff2e0]">🃏 3 расклада</div>
+                        </div>
+                        <div class="text-lg font-bold text-white">199 ₽</div>
+                    </div>
+                </div>
+            </label>
+
+            <label class="block cursor-pointer">
+                <input type="radio" name="tariff" value="390" data-spreads="7" onchange="selectTariff(this)">
+                <div class="tariff-card">
+                    <div class="dots-overlay"></div>
+                    <div class="card-content">
+                        <div>
+                            <div class="flex items-center mb-0.5">
+                                <span class="text-[11px] text-amber-100/80">Путь Искателя</span>
+                                <span class="badge badge-eco">Выгода 16%</span>
+                            </div>
+                            <div class="text-base font-bold text-[#fff2e0]">🃏 7 раскладов</div>
+                        </div>
+                        <div class="text-lg font-bold text-white">390 ₽</div>
+                    </div>
+                </div>
+            </label>
+
+            <label class="block cursor-pointer">
+                <input type="radio" name="tariff" value="690" data-spreads="15" onchange="selectTariff(this)" checked>
+                <div class="tariff-card card-selected">
+                    <div class="dots-overlay"></div>
+                    <div class="card-content">
+                        <div>
+                            <div class="flex items-center mb-0.5">
+                                <span class="text-[11px] text-amber-100/85">Выбор Таролога</span>
+                                <span class="badge badge-rec">Выгода 31%</span>
+                            </div>
+                            <div class="text-base font-bold text-[#fff2e0]">🃏 15 раскладов</div>
+                        </div>
+                        <div class="text-lg font-bold text-white">690 ₽</div>
+                    </div>
+                </div>
+            </label>
+
+            <label class="block cursor-pointer">
+                <input type="radio" name="tariff" value="1190" data-spreads="30" onchange="selectTariff(this)">
+                <div class="tariff-card">
+                    <div class="dots-overlay"></div>
+                    <div class="card-content">
+                        <div>
+                            <div class="flex items-center mb-0.5">
+                                <span class="text-[11px] text-amber-100/80">Сакральный Круг</span>
+                                <span class="badge badge-pro">Выгода 40%</span>
+                            </div>
+                            <div class="text-base font-bold text-[#fff2e0]">🃏 30 раскладов</div>
+                        </div>
+                        <div class="text-lg font-bold text-white">1 190 ₽</div>
+                    </div>
+                </div>
+            </label>
+
+            <label class="block cursor-pointer">
+                <input type="radio" name="tariff" value="2490" data-spreads="75" onchange="selectTariff(this)">
+                <div class="tariff-card">
+                    <div class="dots-overlay"></div>
+                    <div class="card-content">
+                        <div>
+                            <div class="flex items-center mb-0.5">
+                                <span class="text-[11px] text-amber-100/80">Великий Аркан</span>
+                                <span class="badge badge-vip">Выгода 50%</span>
+                            </div>
+                            <div class="text-base font-bold text-[#fff2e0]">🃏 75 раскладов</div>
+                        </div>
+                        <div class="text-lg font-bold text-white">2 490 ₽</div>
+                    </div>
+                </div>
+            </label>
+        </div>
+
+        <!-- Преимущества -->
+        <div class="mb-5 space-y-1.5 px-1">
+            <div class="flex items-center gap-2">
+                <div class="text-[#e0ad74] text-xs leading-none">✦</div>
+                <p class="text-[11px] text-amber-100/80 leading-tight">Мгновенное зачисление раскладов после оплаты через ЮKassa</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="text-[#e0ad74] text-xs leading-none">✦</div>
+                <p class="text-[11px] text-amber-100/80 leading-tight">Оплата банковской картой РФ или через СБП без комиссии</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="text-[#e0ad74] text-xs leading-none">✦</div>
+                <p class="text-[11px] text-amber-100/80 leading-tight">Расклады не сгорают — используйте на 3 или 6 карт в любое время</p>
+            </div>
+        </div>
+
+        <!-- Кнопка оплаты и оферта -->
+        <div class="mt-auto">
+            <button onclick="startPaymentProcess()" class="pay-btn mb-3">
+                <img src="/sbp.png" alt="СБП" class="w-5 h-5 object-contain" onerror="this.style.display='none'">
+                <span>Перейти к оплате (Карта / СБП)</span>
+            </button>
+            <div class="text-center text-[10px] text-amber-200/55 leading-tight px-2">
+                Нажимая кнопку оплаты, вы соглашаетесь с условиями 
+                <a href="#" onclick="showOffer(); return false;" class="underline text-amber-100/80">публичной оферты</a>.<br>
+                <span class="block mt-1 opacity-70">Самозанятый Ушнаева Ольга Максимовна | ИНН 384904779891</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- СТРАНИЦА ОФЕРТЫ -->
+    <div id="offer-page">
+        <button onclick="hideOffer()" class="back-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            Назад к тарифам
+        </button>
+        <div class="max-w-2xl mx-auto space-y-3 text-sm leading-relaxed">
+            <h1 class="text-xl font-bold">Оферта на предоставление услуг сервиса Таро Арканов</h1>
+            <div class="text-xs text-slate-500">
+                <strong>Дата обновления:</strong> 03.12.2026
+            </div>
+            <h2 class="text-base font-bold pt-2">1. Общие положения</h2>
+            <p>Настоящий документ, далее именуемый «Офертой», представляет собой публичное предложение от Самозанятого Ушнаева Ольга Максимовна (ИНН: 384904779891), заключить договор на предоставление услуг с физическим лицом, акцептовавшим данное предложение.</p>
+            <h2 class="text-base font-bold pt-2">2. Предмет Оферты</h2>
+            <p>2.1. Исполнитель предоставляет Пользователю доступ к интерактивным раскладам Таро и ИИ-интерпретации карт согласно выбранному пакету раскладов.</p>
+            <h2 class="text-base font-bold pt-2">3. Порядок расчетов</h2>
+            <p>3.1. Услуги предоставляются на основе предоплаты через платёжный сервис ЮKassa (ООО НКО «ЮКасса»). Зачисление раскладов происходит автоматически после подтверждения платежа.</p>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+        if (tg) {
+            try {
+                tg.expand();
+                tg.setHeaderColor('#090204');
+                tg.setBackgroundColor('#090204');
+            } catch (e) {}
+        }
+
+        // Укажите адрес вашего Python-бэкенда (если pay.html хостится на Vercel отдельно от Python-сервера,
+        // впишите сюда публичный HTTPS-адрес вашего Python API, например: 'https://api.ваш-домен.ru')
+        const API_URL = window.location.origin;
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const userIdInput = document.getElementById('user-id-input');
+        const idStatusBadge = document.getElementById('id-status-badge');
+        const siteBalanceVal = document.getElementById('site-balance-val');
+
+        let balanceDebounce = null;
+
+        function initUserId() {
+            const paramId = urlParams.get('user_id');
+            const paramBal = urlParams.get('balance');
+            const tgUserId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
+            const resolvedId = paramId || tgUserId || '';
+
+            if (paramBal !== null && paramBal !== '') {
+                siteBalanceVal.innerText = `🃏 ${paramBal}`;
+            }
+
+            if (resolvedId) {
+                userIdInput.value = String(resolvedId).replace(/\D/g, '');
+                idStatusBadge.innerText = 'ID подставлен автоматически';
+                idStatusBadge.style.color = '#e0ad74';
+                fetchSiteBalance(userIdInput.value);
+            }
+        }
+
+        function onUserIdInput() {
+            userIdInput.value = userIdInput.value.replace(/\D/g, '');
+            const val = userIdInput.value.trim();
+            if (val.length >= 5) {
+                idStatusBadge.innerText = 'Проверяем ID...';
+                clearTimeout(balanceDebounce);
+                balanceDebounce = setTimeout(() => fetchSiteBalance(val), 400);
+            } else {
+                idStatusBadge.innerText = 'Укажите ID из профиля';
+                siteBalanceVal.innerText = '🃏 --';
+            }
+        }
+
+        async function fetchSiteBalance(uid) {
+            if (!uid) return;
+            try {
+                const res = await fetch(`${API_URL}/api/balance?user_id=${uid}`);
+                const data = await res.json();
+                if (data && data.spreads !== undefined) {
+                    siteBalanceVal.innerText = `🃏 ${data.spreads}`;
+                    idStatusBadge.innerText = 'ID подтверждён';
+                    idStatusBadge.style.color = '#86efac';
+                }
+            } catch (e) {
+                // Если API ещё не подключён к домену — оставляем значение из URL
+            }
+        }
+
+        function selectTariff(radio) {
+            document.querySelectorAll('.tariff-card').forEach(card => card.classList.remove('card-selected'));
+            radio.nextElementSibling.classList.add('card-selected');
+            if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        }
+
+        function showOffer() {
+            document.getElementById('main-page').style.display = 'none';
+            document.getElementById('offer-page').style.display = 'block';
+            document.body.style.backgroundColor = '#ffffff';
+            window.scrollTo(0, 0);
+        }
+
+        function hideOffer() {
+            document.getElementById('offer-page').style.display = 'none';
+            document.getElementById('main-page').style.display = 'flex';
+            document.body.style.backgroundColor = '#090204';
+            window.scrollTo(0, 0);
+        }
+
+        function showError(title, desc) {
+            document.getElementById('loading-spinner').style.display = 'none';
+            document.getElementById('redirect-btn-wrap').style.display = 'none';
+            document.getElementById('error-icon').style.display = 'block';
+            document.getElementById('status-message').innerText = title;
+            document.getElementById('status-detail').innerText = desc;
+            document.getElementById('error-buttons').style.display = 'flex';
+            if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+        }
+
+        function closeOverlay() {
+            document.getElementById('payment-overlay').classList.remove('active');
+            document.getElementById('error-icon').style.display = 'none';
+            document.getElementById('error-buttons').style.display = 'none';
+            document.getElementById('redirect-btn-wrap').style.display = 'none';
+            document.getElementById('loading-spinner').style.display = 'block';
+            document.getElementById('status-detail').innerText = '';
+        }
+
+        async function startPaymentProcess() {
+            if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+            const rawId = userIdInput.value.trim();
+            const userId = parseInt(rawId, 10);
+
+            if (!userId || userId <= 0) {
+                userIdInput.focus();
+                alert('Пожалуйста, введите ваш корректный Telegram ID (его можно скопировать в профиле в боте или мини-приложении).');
+                return;
+            }
+
+            const overlay = document.getElementById('payment-overlay');
+            const spinner = document.getElementById('loading-spinner');
+            const successIcon = document.getElementById('success-icon');
+            const statusMsg = document.getElementById('status-message');
+            const statusDetail = document.getElementById('status-detail');
+            const redirectWrap = document.getElementById('redirect-btn-wrap');
+            const manualLink = document.getElementById('manual-pay-link');
+
+            document.getElementById('error-icon').style.display = 'none';
+            document.getElementById('error-buttons').style.display = 'none';
+            redirectWrap.style.display = 'none';
+            spinner.style.display = 'block';
+            successIcon.style.display = 'none';
+
+            statusMsg.innerText = 'Создание счета ЮKassa...';
+            statusDetail.innerText = `Пополнение раскладов для ID: ${userId}`;
+            overlay.classList.add('active');
+
+            const selectedRadio = document.querySelector('input[name="tariff"]:checked');
+            const price = parseFloat(selectedRadio.value);
+            const spreads = parseInt(selectedRadio.dataset.spreads, 10);
+
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                if (tg && tg.initData) {
+                    headers['X-Telegram-Init-Data'] = tg.initData;
+                }
+
+                const createRes = await fetch(`${API_URL}/api/create_payment`, {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify({ user_id: userId, price: price, spreads: spreads })
+                });
+
+                const data = await createRes.json();
+                if (!createRes.ok || data.error || !data.payment_url || !data.payment_id) {
+                    showError('Ошибка создания платежа', data.error || 'Не удалось сформировать счет. Проверьте Telegram ID и повторите попытку.');
+                    return;
+                }
+
+                manualLink.href = data.payment_url;
+                redirectWrap.style.display = 'block';
+                statusMsg.innerText = 'Ожидание оплаты...';
+                statusDetail.innerText = 'Переходим на страницу оплаты ЮKassa. После оплаты расклады начислятся автоматически.';
+
+                if (tg && typeof tg.openLink === 'function') {
+                    tg.openLink(data.payment_url);
+                } else {
+                    window.location.href = data.payment_url;
+                }
+
+                let isPaid = false;
+                let attempts = 0;
+
+                while (!isPaid && attempts < 100) {
+                    await new Promise(r => setTimeout(r, 3000));
+                    attempts++;
+                    try {
+                        const checkRes = await fetch(`${API_URL}/api/check_payment?payment_id=${data.payment_id}`);
+                        if (checkRes.ok) {
+                            const checkData = await checkRes.json();
+                            if (checkData.status === 'succeeded') {
+                                isPaid = true;
+                            } else if (checkData.status === 'canceled') {
+                                showError('Оплата отменена', 'Операция была отменена или отклонена банком. Попробуйте ещё раз.');
+                                return;
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                if (isPaid) {
+                    spinner.style.display = 'none';
+                    redirectWrap.style.display = 'none';
+                    successIcon.style.display = 'block';
+                    statusMsg.innerText = 'Оплата успешно завершена!';
+                    statusDetail.innerText = `На баланс ID ${userId} начислено ${spreads} раскладов. Можете вернуться в бот!`;
+                    fetchSiteBalance(userId);
+                    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                } else {
+                    showError('Время ожидания истекло', 'Если вы уже оплатили счёт, расклады зачислятся автоматически и придут уведомлением в бот.');
+                }
+
+            } catch (error) {
+                showError('Сбой соединения', 'Не удалось связаться с сервером оплаты. Проверьте интернет-соединение и попробуйте снова.');
+            }
+        }
+
+        initUserId();
+    </script>
+</body>
+</html>
